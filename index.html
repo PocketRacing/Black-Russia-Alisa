@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#080808">
+<title>BLACK RUSSIA RP</title>
+<!--
+==================================================================
+  SQL ДЛЯ SUPABASE (выполни один раз в SQL Editor):
+
+  -- 1. Безопасный вход по логину (email больше никому не отдаётся
+  --    без верного пароля). Заменяет старую get_login_email:
+
+  create or replace function public.verify_login(p_username text, p_password text)
+  returns text
+  language sql
+  security definer
+  set search_path = public, extensions, auth
+  as $$
+    select u.email
+    from auth.users u
+    join public.profiles p on p.id = u.id
+    where lower(p.username) = lower(p_username)
+      and extensions.crypt(p_password, u.encrypted_password) = u.encrypted_password
+    limit 1;
+  $$;
+  grant execute on function public.verify_login(text, text) to anon, authenticated;
+  revoke execute on function public.get_login_email(text) from anon, authenticated;
+
+  -- 2. RLS-политики:
+
+  alter table public.profiles enable row level security;
+  create policy "own profile select" on public.profiles
+    for select using (auth.uid() = id);
+  create policy "own profile insert" on public.profiles
+    for insert with check (auth.uid() = id);
+  create policy "own profile update" on public.profiles
+    for update using (auth.uid() = id) with check (auth.uid() = id);
+
+  alter table public.online_players enable row level security;
+  create policy "own online row" on public.online_players
+    for all using (auth.uid() = id) with check (auth.uid() = id);
+==================================================================
+-->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+--bg:#080808;
+--panel:#141414;
+--line:#292929;
+--red:#e50914;
+--muted:#888;
+--green:#31d47a;
+}
+body{
+background:var(--bg);
+color:#fff;
+font:14px Arial,sans-serif;
+min-height:100vh;
+}
+button,input{font:inherit}
+button{cursor:pointer;border:0}
+.hidden{display:none!important}
+#authScreen{
+min-height:100vh;
+display:grid;
+place-items:center;
+padding:16px;
+background:radial-gradient(circle at top,#401014,#080808 65%);
+}
+.auth-box{
+width:100%;
+max-width:390px;
+padding:25px;
+background:var(--panel);
+border:1px solid var(--line);
+border-radius:17px;
+}
+.logo{
+text-align:center;
+font-size:29px;
+font-weight:900;
+margin-bottom:6px;
+}
+.logo span,header strong span{color:var(--red)}
+.sub{
+text-align:center;
+color:var(--muted);
+font-size:10px;
+letter-spacing:3px;
+margin-bottom:24px;
+}
+.tabs{display:flex;gap:7px;margin-bottom:20px}
+.tabs button{
+flex:1;padding:12px;
+background:#242424;
+color:#aaa;
+border-radius:8px;
+}
+.tabs button.active,.primary{background:var(--red);color:white}
+h2{font-size:21px;margin-bottom:8px}
+.desc{color:var(--muted);font-size:12px;line-height:1.5;margin-bottom:18px}
+.field{margin-bottom:13px}
+.field label{
+display:block;
+font-size:10px;
+color:#aaa;
+margin-bottom:7px;
+}
+.field input{
+width:100%;
+padding:14px;
+background:#090909;
+border:1px solid #333;
+border-radius:8px;
+color:white;
+outline:none;
+}
+.field input:focus{border-color:var(--red)}
+.primary,.secondary{
+width:100%;
+padding:14px;
+border-radius:8px;
+font-weight:bold;
+}
+.secondary{background:#242424;color:white;margin-top:9px}
+.msg{min-height:20px;margin-top:12px;text-align:center;font-size:12px}
+header{
+position:sticky;
+top:0;
+z-index:5;
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:10px;
+padding:16px;
+background:#0b0b0bf5;
+border-bottom:1px solid var(--line);
+}
+header strong{font-size:17px}
+.money{font-size:11px;color:var(--green)}
+main{
+max-width:900px;
+margin:auto;
+padding:17px 14px 100px;
+}
+.hero,.card,.stat{
+padding:17px;
+background:var(--panel);
+border:1px solid var(--line);
+border-radius:12px;
+}
+.hero{
+background:linear-gradient(120deg,#401014,#141414 75%);
+margin-bottom:13px;
+}
+.hero h2{font-size:26px}
+.muted{color:var(--muted);font-size:12px;line-height:1.5}
+.stats{
+display:grid;
+grid-template-columns:repeat(2,1fr);
+gap:9px;
+margin:12px 0;
+}
+.stat small{
+display:block;
+color:var(--muted);
+font-size:10px;
+margin-bottom:8px;
+}
+.stat b{font-size:18px}
+.grid{
+display:grid;
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:9px;
+margin:13px 0;
+}
+.action{
+display:flex;
+align-items:center;
+justify-content:center;
+width:100%;
+min-height:53px;
+padding:12px 8px;
+background:#202020;
+border:1px solid #333;
+border-radius:9px;
+color:white;
+text-decoration:none;
+text-align:center;
+font-size:12px;
+font-weight:bold;
+transition:.2s;
+}
+.action:hover{border-color:var(--red);background:#291416}
+.action.red{background:var(--red);border-color:var(--red)}
+.section-title{font-size:19px;margin:23px 0 10px}
+.bottom-nav{
+position:fixed;
+bottom:0;
+left:0;
+right:0;
+z-index:10;
+display:flex;
+justify-content:space-around;
+background:#090909f5;
+border-top:1px solid var(--line);
+padding:9px 2px calc(9px + env(safe-area-inset-bottom));
+}
+.bottom-nav a{
+flex:1;
+color:#888;
+text-decoration:none;
+text-align:center;
+font-size:10px;
+padding:4px 1px;
+}
+.bottom-nav a span{display:block;font-size:20px;margin-bottom:4px}
+.bottom-nav a.active,.bottom-nav a:hover{color:var(--red)}
+.toast{
+position:fixed;
+bottom:85px;
+left:50%;
+transform:translateX(-50%);
+padding:12px 16px;
+background:#222;
+border:1px solid #444;
+border-radius:9px;
+display:none;
+z-index:20;
+max-width:90%;
+text-align:center;
+font-size:12px;
+}
+@media(min-width:650px){
+.stats{grid-template-columns:repeat(4,1fr)}
+.grid{grid-template-columns:repeat(3,1fr)}
+main{padding-top:25px}
+}
+</style>
+</head>
+<body>
+
+<section id="authScreen">
+<div class="auth-box">
+<div class="logo">BLACK <span>RUSSIA</span></div>
+<div class="sub">ROLE PLAY • ONLINE WORLD</div>
+
+<div class="tabs">
+<button id="loginTab" class="active" onclick="switchAuth('login')">Вход</button>
+<button id="registerTab" onclick="switchAuth('register')">Регистрация</button>
+</div>
+
+<div id="loginForm">
+<h2>С возвращением</h2>
+<p class="desc">Введи данные своего игрового аккаунта.</p>
+<div class="field">
+<label>ИГРОВОЙ ЛОГИН</label>
+<input id="loginUsername" autocomplete="username" placeholder="Tomas_RP">
+</div>
+<div class="field">
+<label>ПАРОЛЬ</label>
+<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Пароль">
+</div>
+<button class="primary" onclick="loginAccount()">ВОЙТИ В ИГРУ</button>
+<div class="msg" id="loginMessage"></div>
+</div>
+
+<div id="registerForm" class="hidden">
+<h2>Новый аккаунт</h2>
+<p class="desc">Создай своего игрового персонажа.</p>
+<div class="field">
+<label>ИГРОВОЙ ЛОГИН</label>
+<input id="regUsername" autocomplete="username" placeholder="Tomas_RP">
+</div>
+<div class="field">
+<label>ПОЧТА</label>
+<input id="regEmail" type="email" autocomplete="email" placeholder="example@mail.com">
+</div>
+<div class="field">
+<label>ПАРОЛЬ</label>
+<input id="regPassword" type="password" autocomplete="new-password" placeholder="Минимум 8 символов">
+</div>
+<div class="field">
+<label>ПОВТОРИ ПАРОЛЬ</label>
+<input id="regPassword2" type="password" autocomplete="new-password" placeholder="Повтори пароль">
+</div>
+<button class="primary" onclick="registerAccount()">СОЗДАТЬ АККАУНТ</button>
+<div class="msg" id="registerMessage"></div>
+</div>
+</div>
+</section>
+
+<section id="app" class="hidden">
+<header>
+<strong>BLACK <span>RUSSIA</span></strong>
+<div>
+<div class="money" id="topCash">₽ 0</div>
+<div class="money" id="topDonate">♦ 0</div>
+</div>
+</header>
+
+<main>
+<section class="hero">
+<p class="muted">ДОБРО ПОЖАЛОВАТЬ В BLACK RUSSIA</p>
+<h2 id="homeName">Player</h2>
+<p class="muted">Твоя история начинается здесь.</p>
+</section>
+
+<div class="stats">
+<div class="stat"><small>УРОВЕНЬ</small><b id="homeLevel">1</b></div>
+<div class="stat"><small>ОПЫТ</small><b id="homeXP">0 XP</b></div>
+<div class="stat"><small>НАЛИЧНЫЕ</small><b id="homeCash">₽ 0</b></div>
+<div class="stat"><small>БАНК</small><b id="homeBank">₽ 0</b></div>
+</div>
+
+<h2 class="section-title">Игровой мир</h2>
+<div class="grid">
+<a class="action" href="jobs.html">💼 РАБОТЫ</a>
+<a class="action" href="garage.html">🚗 ГАРАЖ</a>
+<a class="action" href="cars.html">🚘 АВТОСАЛОН</a>
+<a class="action" href="shop.html">🏪 МАГАЗИН</a>
+<a class="action" href="map.html">🗺️ КАРТА</a>
+<a class="action" href="case.html">🎁 КЕЙСЫ</a>
+<a class="action" href="casino.html">🎰 КАЗИНО</a>
+<a class="action" href="bank.html">🏦 БАНК</a>
+<a class="action" href="chat.html">💬 ОБЩИЙ ЧАТ</a>
+<a class="action" href="online.html">🟢 ИГРОКИ ОНЛАЙН</a>
+<a class="action red" href="pass.html">🏆 BLACK PASS</a>
+<a class="action" href="donate.html">♦ ДОНАТ</a>
+<a class="action" href="gaz.html">⛽ АЗС</a>
+</div>
+
+<div class="hero" onclick="location.href='pass.html'" style="cursor:pointer">
+<p style="color:#e50914;letter-spacing:3px;font-size:10px">SEASON 01</p>
+<h2>BLACK PASS</h2>
+<p class="muted">Открывай уровни, получай машины и награды.</p>
+</div>
+
+<div class="card">
+<h3 style="margin-bottom:10px">Персонаж</h3>
+<p class="muted" id="profileId">ID аккаунта</p>
+<p style="margin-top:8px">Работа: <b id="profileJob">Безработный</b></p>
+<button class="secondary" onclick="location.href='profile.html'">МОЙ ПРОФИЛЬ</button>
+<button class="secondary" onclick="logout()">ВЫЙТИ ИЗ АККАУНТА</button>
+</div>
+</main>
+
+<nav class="bottom-nav">
+<a href="index.html" class="active"><span>🏠</span>Главная</a>
+<a href="jobs.html"><span>💼</span>Работа</a>
+<a href="garage.html"><span>🚗</span>Гараж</a>
+<a href="pass.html"><span>🏆</span>Pass</a>
+<a href="chat.html"><span>💬</span>Чат</a>
+<a href="profile.html"><span>👤</span>Профиль</a>
+</nav>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL="https://qzswnoeglovfpgrzpnio.supabase.co";
+const SUPABASE_KEY="sb_publishable_k_mSqLmEL-OMvM5x7slx7w_EqR0HXqY";
+
+let currentUser=null;
+let currentAuthUser=null;
+let sessionLoading=false;
+let toastTimer=null;
+
+async function api(path,options={}){
+ const token=options.token||localStorage.getItem("brp_access_token")||SUPABASE_KEY;
+ const fetchOptions={...options};
+ delete fetchOptions.token;
+ const headers={
+  apikey:SUPABASE_KEY,
+  Authorization:"Bearer "+token,
+  "Content-Type":"application/json",
+  ...(options.headers||{})
+ };
+ const response=await fetch(SUPABASE_URL+path,{...fetchOptions,headers});
+ const raw=await response.text();
+ let data;
+ try{data=raw?JSON.parse(raw):null}catch{data=raw}
+ if(!response.ok)throw Error(typeof data==="string"?data:JSON.stringify(data));
+ return data;
+}
+
+function switchAuth(type){
+ const login=type==="login";
+ document.getElementById("loginForm").classList.toggle("hidden",!login);
+ document.getElementById("registerForm").classList.toggle("hidden",login);
+ document.getElementById("loginTab").classList.toggle("active",login);
+ document.getElementById("registerTab").classList.toggle("active",!login);
+}
+
+function showAuth(){
+ document.getElementById("authScreen").classList.remove("hidden");
+ document.getElementById("app").classList.add("hidden");
+}
+
+function showApp(){
+ document.getElementById("authScreen").classList.add("hidden");
+ document.getElementById("app").classList.remove("hidden");
+}
+
+function saveSession(data){
+ if(data.access_token)localStorage.setItem("brp_access_token",data.access_token);
+ if(data.refresh_token)localStorage.setItem("brp_refresh_token",data.refresh_token);
+}
+
+function clearSession(){
+ localStorage.removeItem("brp_access_token");
+ localStorage.removeItem("brp_refresh_token");
+}
+
+function setMessage(id,message,color="#ff2633"){
+ const el=document.getElementById(id);
+ el.textContent=message;
+ el.style.color=color;
+}
+
+function showToast(text){
+ const el=document.getElementById("toast");
+ el.textContent=text;
+ el.style.display="block";
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>{el.style.display="none"},3000);
+}
+
+function cleanError(t){
+ if(t.includes("Invalid login credentials"))return "Неверный логин или пароль.";
+ if(t.includes("Email not confirmed"))return "Сначала подтверди почту.";
+ if(t.includes("User already registered"))return "Эта почта уже зарегистрирована.";
+ if(t.includes("Invalid API key"))return "Ошибка ключа Supabase.";
+ if(t.includes("Failed to fetch"))return "Нет соединения с сервером.";
+ if(t.toLowerCase().includes("permission denied"))return "Нет разрешения Supabase.";
+ return String(t).replace(/[{}\[\]"]/g,"").slice(0,200);
+}
+
+async function registerAccount(){
+ const username=document.getElementById("regUsername").value.trim();
+ const email=document.getElementById("regEmail").value.trim();
+ const password=document.getElementById("regPassword").value;
+ const password2=document.getElementById("regPassword2").value;
+
+ if(!/^[a-zA-Z0-9_]{3,24}$/.test(username))
+  return setMessage("registerMessage","Логин: 3–24 символа, латиница, цифры и _.");
+ if(!email.includes("@"))
+  return setMessage("registerMessage","Введите корректную почту.");
+ if(password.length<8)
+  return setMessage("registerMessage","Пароль должен содержать минимум 8 символов.");
+ if(password!==password2)
+  return setMessage("registerMessage","Пароли не совпадают.");
+
+ try{
+  setMessage("registerMessage","Проверяем логин...","#aaa");
+  const existing=await api(
+   "/rest/v1/profiles?select=id&username=ilike."+encodeURIComponent(username)+"&limit=1",
+   {token:SUPABASE_KEY}
+  );
+  if(existing?.length)
+   return setMessage("registerMessage","Этот игровой логин уже занят.");
+
+  const auth=await api("/auth/v1/signup",{
+   method:"POST",
+   token:SUPABASE_KEY,
+   body:JSON.stringify({email,password,data:{username}})
+  });
+
+  if(auth?.access_token){
+   saveSession(auth);
+   await loadSession();
+   return;
+  }
+
+  setMessage("registerMessage","Аккаунт создан. Проверь почту для подтверждения.","#ffc928");
+  showToast("Аккаунт создан — подтверди почту");
+ }catch(e){
+  setMessage("registerMessage",cleanError(e.message));
+ }
+}
+
+async function loginAccount(){
+ const username=document.getElementById("loginUsername").value.trim();
+ const password=document.getElementById("loginPassword").value;
+
+ if(!username||!password)
+  return setMessage("loginMessage","Введите логин и пароль.");
+
+ try{
+  setMessage("loginMessage","Проверяем данные...","#aaa");
+
+  // Email отдаётся только если пароль совпал — см. verify_login в шапке файла
+  const result=await api("/rest/v1/rpc/verify_login",{
+   method:"POST",
+   token:SUPABASE_KEY,
+   body:JSON.stringify({p_username:username,p_password:password})
+  });
+
+  const email=typeof result==="string"?result:result?.email;
+  if(!email)
+   return setMessage("loginMessage","Неверный логин или пароль.");
+
+  const auth=await api("/auth/v1/token?grant_type=password",{
+   method:"POST",
+   token:SUPABASE_KEY,
+   body:JSON.stringify({email,password})
+  });
+
+  saveSession(auth);
+  await loadSession();
+ }catch(e){
+  setMessage("loginMessage",cleanError(e.message));
+ }
+}
+
+async function loadSession(){
+ if(sessionLoading)return;
+ sessionLoading=true;
+
+ const token=localStorage.getItem("brp_access_token");
+ if(!token){
+  sessionLoading=false;
+  showAuth();
+  return;
+ }
+
+ try{
+  currentAuthUser=await api("/auth/v1/user",{
+   headers:{Authorization:"Bearer "+token}
+  });
+
+  if(!currentAuthUser?.id)throw Error("Сессия недействительна.");
+
+  let rows=await api(
+   "/rest/v1/profiles?id=eq."+encodeURIComponent(currentAuthUser.id)+"&select=*"
+  );
+
+  if(!rows?.length){
+   const username=currentAuthUser.user_metadata?.username||
+    currentAuthUser.email?.split("@")[0]||"Player";
+
+   rows=await api("/rest/v1/profiles",{
+    method:"POST",
+    headers:{Prefer:"return=representation"},
+    body:JSON.stringify({
+     id:currentAuthUser.id,
+     username,
+     level:1,
+     xp:0,
+     cash:0,
+     bank:0,
+     donate:0,
+     job:"Безработный"
+    })
+   });
+  }
+
+  currentUser=rows[0];
+  renderProfile();
+  showApp();
+  await updateOnline();
+ }catch(e){
+  console.error(e);
+  clearSession();
+  currentUser=null;
+  currentAuthUser=null;
+  showAuth();
+ }finally{
+  sessionLoading=false;
+ }
+}
+
+function money(n){
+ return "₽ "+Number(n||0).toLocaleString("ru-RU");
+}
+
+function renderProfile(){
+ if(!currentUser)return;
+ const p=currentUser;
+ const set=(id,value)=>{
+  const el=document.getElementById(id);
+  if(el)el.textContent=value;
+ };
+
+ set("homeName",p.username||"Player");
+ set("homeLevel",Number(p.level||1));
+ set("homeXP",Number(p.xp||0)+" XP");
+ set("homeCash",money(p.cash));
+ set("homeBank",money(p.bank));
+ set("topCash",money(p.cash));
+ set("topDonate","♦ "+Number(p.donate||0).toLocaleString("ru-RU"));
+ set("profileId","ID: "+p.id);
+ set("profileJob",p.job||"Безработный");
+}
+
+async function updateOnline(){
+ if(!currentUser||!currentAuthUser)return;
+ try{
+  await api("/rest/v1/online_players",{
+   method:"POST",
+   headers:{Prefer:"resolution=merge-duplicates"},
+   body:JSON.stringify({
+    id:currentAuthUser.id,
+    username:currentUser.username,
+    online:true,
+    last_seen:new Date().toISOString()
+   })
+  });
+ }catch(e){
+  console.warn("Online update:",e);
+ }
+}
+
+async function logout(){
+ try{
+  if(currentAuthUser?.id){
+   await api("/rest/v1/online_players?id=eq."+
+    encodeURIComponent(currentAuthUser.id),{
+    method:"PATCH",
+    body:JSON.stringify({
+     online:false,
+     last_seen:new Date().toISOString()
+    })
+   });
+  }
+ }catch(e){}
+
+ try{
+  await api("/auth/v1/logout",{method:"POST"});
+ }catch(e){}
+
+ clearSession();
+ currentUser=null;
+ currentAuthUser=null;
+ showAuth();
+ switchAuth("login");
+ document.getElementById("loginUsername").value="";
+ document.getElementById("loginPassword").value="";
+}
+
+window.addEventListener("beforeunload",()=>{
+ if(!currentAuthUser?.id)return;
+ const token=localStorage.getItem("brp_access_token");
+ fetch(SUPABASE_URL+"/rest/v1/online_players?id=eq."+
+  encodeURIComponent(currentAuthUser.id),{
+  method:"PATCH",
+  keepalive:true,
+  headers:{
+   apikey:SUPABASE_KEY,
+   Authorization:"Bearer "+token,
+   "Content-Type":"application/json"
+  },
+  body:JSON.stringify({
+   online:false,
+   last_seen:new Date().toISOString()
+  })
+ });
+});
+
+document.addEventListener("DOMContentLoaded",async()=>{
+ switchAuth("login");
+ await loadSession();
+
+ // Heartbeat: игрок считается онлайн, пока вкладка открыта.
+ // Офлайн-статус тем, кто не шлёт heartbeat, лучше вычислять
+ // по last_seen (старше 1 минуты) в самом запросе списка онлайн.
+ setInterval(()=>{
+  if(currentUser)updateOnline();
+ },15000);
+});
+</script>
+</body>
+</html>
